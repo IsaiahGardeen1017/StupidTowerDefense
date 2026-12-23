@@ -3,7 +3,7 @@ import {createInterface} from 'node:readline'
 import assert from 'node:assert/strict'
 
 async function simulate(defend){
-  const child=spawn('./match')
+  const child=spawn(process.platform === 'win32' ? './match.exe' : './match')
   const send=(...bytes)=>child.stdin.write(Buffer.from(bytes))
   const lines=createInterface({input:child.stdout})
   try {

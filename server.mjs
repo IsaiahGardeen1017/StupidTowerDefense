@@ -10,7 +10,7 @@ const server=http.createServer((req,res)=>{
 })
 const sockets=new WebSocketServer({server,maxPayload:32})
 sockets.on('connection',socket=>{
-  const game=spawn('./match',[],{stdio:['pipe','pipe','inherit']})
+  const game=spawn(process.platform === 'win32' ? './match.exe' : './match',[],{stdio:['pipe','pipe','inherit']})
   const write=bytes=>game.stdin.write(Buffer.from(bytes))
   let waiting=false
   const timer=setInterval(()=>{

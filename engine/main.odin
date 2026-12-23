@@ -1,6 +1,6 @@
 package main
 
-import "core:c/libc"
+import "core:os"
 import "core:fmt"
 import "core:encoding/json"
 
@@ -164,21 +164,28 @@ step :: proc(m:^Match) {
     if m.sides[0].hp==0 {m.result=2}
     if m.sides[1].hp==0 {m.result= m.result==2 ? 3 : 1}
 }
+// Read raw command bytes so Windows treats 0x1a as a tower index.
+read_byte :: proc() -> int {
+    buf: [1]byte
+    n, _ := os.read(os.stdin, buf[:])
+    return n == 1 ? int(buf[0]) : -1
+}
+
 main :: proc() {
     m:=start()
     for {
-        c:=libc.getchar()
+        c:=read_byte()
         if c<0 {break}
         s:=&m.sides[0]
         switch c {
         case 0: step(&m)
         case 1: m.running=true
         case 2:
-            x,y,k:=int(libc.getchar()),int(libc.getchar()),int(libc.getchar())
+            x,y,k:=int(read_byte()),int(read_byte()),int(read_byte())
             if m.result==0 {build(s,x,y,k)}
         case 3: if m.running && m.result==0 {send(s)}
         case 4:
-            i:=int(libc.getchar())
+            i:=int(read_byte())
             if m.result==0 && i>=0 && i<len(s.towers) && s.gold>=30 {
                 s.gold-=30
                 s.towers[i].level+=1

@@ -2,6 +2,17 @@
 
 Portrait browser prototype against a scripted opponent. A native Odin process runs each match at 20 ticks per second. Node serves the page and forwards WebSocket commands to that process. The browser draws snapshots on Canvas.
 
+## Windows x64 with Git Bash
+
+Install Node.js LTS for Windows and Visual Studio 2022 Build Tools with the **Desktop development with C++** workload (MSVC and Windows SDK). Restart Git Bash after installing.
+
+```bash
+cd /c/StupidTowerDefense
+bash run.sh
+```
+
+Open http://localhost:3000 and press Ctrl+C in Git Bash to stop. The launcher installs missing Node dependencies, verifies and extracts the pinned Windows Odin compiler into ~/.local/odin-dev-2026-12, builds match.exe and starts Node. Set ODIN_DIR to an existing Odin folder in Git Bash syntax to use your own installation. For a build and simulation tests without launching the server, run `bash build.sh && node test.mjs`.
+
 ## Run on Linux x86-64
 
 Requires Node 20+, npm, curl, tar, sha256sum and GCC. The build installs a checksum-pinned Odin release in /workspace/odin-dev-2026-12. Outside Cloud, export ODIN_DIR="$HOME/.local/odin-dev-2026-12" first.
