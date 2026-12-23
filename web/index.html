@@ -1,0 +1,133 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stupid Tower Defense</title>
+<style>
+*{box-sizing:border-box;touch-action:manipulation}
+body{margin:0;background:radial-gradient(ellipse at top,#213e49,#08131d 72%);color:#f5fbff;font: bold 14px system-ui;display:grid;place-items:center;min-height:100dvh}
+main{width:min(100%,470px,calc((100dvh - 222px)*.818 + 26px));min-width:min(100%,300px);padding:10px 12px;border-radius:24px;background:#101d2b;box-shadow:0 20px 80px #0006}
+header,section,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:6px}
+header{font:italic 950 19px system-ui;letter-spacing:-1px}
+em{color:#c4f765}strong{color:#ffd672;font-size:17px}
+section{margin:8px 0;font-size:13px}
+button{cursor:pointer;border:1px solid #385064;color:white;background:#203445;font:bold 13px system-ui;border-radius:11px;padding:7px}
+button:active{transform:translateY(2px)}
+#view{color:#ff9a94}#hp{color:#80e3ee}
+canvas{display:block;width:100%;border-radius:15px;cursor:crosshair}
+nav{overflow:auto;min-height:64px}
+nav button{flex:1;min-width:63px;border-bottom:3px solid var(--c)}
+nav button.sel{background:#37505b;outline:2px solid var(--c);outline-offset:-2px}
+small{display:block;color:#ffda76;font-size:12px}
+#hint{font-size:12px;color:#c7d8df;min-height:25px;padding-top:6px}
+footer button{flex:1;padding:10px;font-size:14px}
+#go{background:#bcf36c;color:#16262d;border-color:#bcf36c}
+#reset{flex:0}
+dialog{background:#192e3d;border:1px solid #547080;color:white;border-radius:18px;text-align:center}
+dialog::backdrop{background:#051121ac}
+</style>
+<main>
+<header><span><em>STUPID</em> TOWER DEFENSE</span><strong id="gold">● 125</strong></header>
+<section><span id="hp"></span><span id="wave"></span><button id="view"></button></section>
+<canvas width="900" height="1100"></canvas>
+<div id="hint">Connecting…</div>
+<nav></nav>
+<footer><button id="reset" aria-label="New match">↻</button><button id="go">Start battle ▶</button></footer>
+</main>
+<dialog><h2></h2><p></p><button onclick="location.reload()">Play again</button></dialog>
+<script>
+const $=s=>document.querySelector(s),canvas=$('canvas'),c=canvas.getContext('2d')
+const ws=new WebSocket(location.origin.replace('http','ws'))
+const send=(...a)=>ws.send(Uint8Array.from(a))
+const names=['Glue','Ice','Flame','Beacon'],colors=['#b5ef65','#73defe','#ff9257','#ffda60'],cost=[35,45,60,50]
+const desc=['Slows troops','Freezes troops','Burns troops','Boosts nearby damage • earns coins']
+let m,side=0,kind=0,index=-1,ended=false
+const road=[[4,0],[4,1],[1,1],[1,4],[7,4],[7,7],[4,7],[4,10]]
+function box(x,y,w,h,r,color){
+ c.fillStyle=color;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()
+}
+function dot(x,y,r,color){
+ c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,7);c.fill()
+}
+function line(points,w,color){
+ c.beginPath();for(const p of points)c.lineTo(...p)
+ c.lineWidth=w;c.strokeStyle=color;c.lineJoin='round';c.lineCap='round';c.stroke()
+}
+function draw(s,tick){
+ c.fillStyle='#163f40';c.fillRect(0,0,900,1100)
+ for(let x=0;x<9;x++)for(let y=0;y<11;y++){
+   let a=x*100,b=y*100
+   box(a+2,b+2,96,96,10,['#235553','#255958','#275e58'][(x*7+y*5+x*y)%3])
+   if((x+y)%3===0)for(let i=0;i<3;i++)line([[a+20+i*8,b+77],[a+15+i*13,b+67-i%2*7]],5,'#42816a')
+   dot(a+75,b+26,4,'#387268')
+ }
+ const pts=[[450,-60],...road.map(([x,y])=>[50+x*100,50+y*100])]
+ for(const [w,color] of [[106,'#103b3a'],[94,'#a27952'],[82,'#dfb87d'],[68,'#ebcb91']])line(pts,w,color)
+ for(let i=1;i<pts.length;i++){
+   let [x,y]=pts[i-1],dx=pts[i][0]-x,dy=pts[i][1]-y
+   c.save();c.translate(x+dx/2,y+dy/2);c.rotate(Math.atan2(dy,dx))
+   line([[-9,-14],[5,0],[-9,14]],8,'#c29c6b');c.restore()
+ }
+ for(const x of [0,500])for(let i=0;i<8;i++)box(x+i*50,5,30,6,3,'#ff998a')
+ // Battlements
+ let team=side?'#ff837e':'#76dbff'
+ box(369,1010,162,89,13,'#112737')
+ box(380,1010,140,78,8,team)
+ for(let i=0;i<4;i++)box(380+39*i,986,23,34,3,team)
+ box(428,1031,44,60,19,'#153040')
+ const selected=s.towers[index]
+ if(selected)dot(50+100*selected.x,50+100*selected.y,250,'#cfff802e')
+ for(const t of s.towers){
+   let x=50+t.x*100,y=50+t.y*100,k=colors[t.kind]
+   if(t.ready>tick+6)line([[x,y],[50+t.aim[0]*100,50+t.aim[1]*100]],8,k)
+   dot(x,y+5,46,t===selected?'white':'#102735');dot(x,y,38,'#496679');dot(x,y,31,'#18293b')
+   c.save();c.translate(x,y)
+   c.rotate(t.ready?Math.atan2(t.aim[1]-t.y,t.aim[0]-t.x):-1.57)
+   if(t.kind<3)box(4,-12,44,24,6,k)
+   dot(0,0,22,k);dot(-5,-6,8,'#ffffff91');c.restore()
+   c.font='bold 24px system-ui';c.fillStyle='white';c.fillText(t.level,x+22,y+40)
+ }
+ for(const u of s.units){
+   let [x,y]=u.p.map(n=>50+n*100)
+   dot(x,y+5,31,'#192438')
+   dot(x,y,26,u.freeze>tick?colors[1]:u.slow>tick?colors[0]:u.burn>tick?colors[2]:side?'#76dbff':'#fc7978')
+   line([[x-13,y-4],[x-6,y]],7,'#212b40');line([[x+13,y-4],[x+6,y]],7,'#212b40')
+   box(x-26,y-40,52,7,3,'#172937');box(x-26,y-40,52*u.hp/u.maxhp,7,3,'#befe7e')
+ }
+}
+function menu(){
+ $('nav').innerHTML=names.map((name,k)=>'<button style="--c:'+colors[k]+'" class="'+(kind===k?'sel':'')+'">'+name+'<small>● '+cost[k]+'</small></button>').join('')
+ document.querySelectorAll('nav button').forEach((b,k)=>b.onclick=()=>{kind=k;side=0;index=-1;menu()})
+}
+menu()
+function refresh(){
+ let [me,ai]=m.sides,s=m.sides[side],t=s.towers[index]
+ draw(s,m.tick)
+ $('#gold').textContent='● '+me.gold
+ $('#hp').textContent='♥ You '+me.hp
+ $('#wave').textContent=m.running?'Wave '+m.round:'Prepare'
+ $('#view').textContent=side?'↓ Return home':'↑ Bot ♥ '+ai.hp
+ $('#hint').textContent=t?names[t.kind]+' Lv '+t.level+' · '+t.damage+' dmg · '+t.kills+' kills · '+t.coins+' coins':side?'Bot territory · '+ai.gold+' coins':desc[kind]+' · Tap a green tile to build'
+ $('#go').textContent=!m.running?'Start battle ▶':t&&!side?'Upgrade ● 30':'Send 4 troops ● 25'+(me.queued?' ('+me.queued+')':'')
+ if(m.result&&!ended){
+   ended=true
+   $('h2').textContent=['','Victory!','Defeat','Draw'][m.result]
+   $('p').textContent='Wave '+m.round+' · '+me.towers.reduce((a,t)=>a+t.kills,0)+' kills · '+ai.leaks+' through enemy lines'
+   $('dialog').showModal()
+ }
+}
+ws.onmessage=e=>{m=JSON.parse(e.data);refresh()}
+ws.onclose=()=>$('#hint').textContent='Disconnected · Reload to restart'
+$('#reset').onclick=()=>location.reload()
+$('#view').onclick=()=>{side=1-side;index=-1}
+canvas.onclick=e=>{
+ if(!m)return
+ let x=Math.floor(e.offsetX*9/canvas.clientWidth),y=Math.floor(e.offsetY*11/canvas.clientHeight)
+ index=m.sides[side].towers.findIndex(t=>t.x===x&&t.y===y)
+ if(index<0&&!side)send(2,x,y,kind)
+}
+$('#go').onclick=()=>{
+ if(!m)return
+ if(!m.running)send(1)
+ else if(index>=0&&!side)send(4,index)
+ else send(3)
+}
+</script>
